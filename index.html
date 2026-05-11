@@ -1,0 +1,1799 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>نظام المفرّغ — هندسة استخراج تفريغات يوتيوب</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@200;400;600;700;900&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --bg-elevated: #12121c;
+    --bg-card: #16162380;
+    --fg: #e8e6e1;
+    --fg-muted: #8a877f;
+    --accent: #d4a24e;
+    --accent-dim: #d4a24e22;
+    --accent-glow: #d4a24e55;
+    --success: #3ecf8e;
+    --danger: #ef4444;
+    --border: #2a2a3a;
+    --code-bg: #0d0d18;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html {
+    scroll-behavior: smooth;
+    scrollbar-width: thin;
+    scrollbar-color: var(--accent) var(--bg);
+  }
+
+  body {
+    font-family: 'Cairo', sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    overflow-x: hidden;
+    line-height: 1.8;
+  }
+
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 3px; }
+
+  /* خلفية الشبكة */
+  .grid-bg {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    background-image:
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 60px 60px;
+    opacity: 0.15;
+    pointer-events: none;
+  }
+
+  /* التوهجات الخلفية */
+  .glow-orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(120px);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .glow-orb-1 {
+    width: 500px; height: 500px;
+    background: radial-gradient(circle, var(--accent-glow), transparent 70%);
+    top: -100px; right: -100px;
+    animation: orbFloat 12s ease-in-out infinite;
+  }
+
+  .glow-orb-2 {
+    width: 400px; height: 400px;
+    background: radial-gradient(circle, #3ecf8e22, transparent 70%);
+    bottom: 200px; left: -150px;
+    animation: orbFloat 15s ease-in-out infinite reverse;
+  }
+
+  @keyframes orbFloat {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    33% { transform: translate(30px, -40px) scale(1.1); }
+    66% { transform: translate(-20px, 20px) scale(0.95); }
+  }
+
+  /* كانفاس الجسيمات */
+  #particleCanvas {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  /* المحتوى الرئيسي */
+  .content-wrapper {
+    position: relative;
+    z-index: 10;
+  }
+
+  /* شريط التنقل */
+  .nav-bar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 100;
+    backdrop-filter: blur(20px) saturate(1.4);
+    background: #0a0a0f99;
+    border-bottom: 1px solid var(--border);
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+  }
+
+  .nav-bar.scrolled {
+    box-shadow: 0 4px 30px #00000066;
+  }
+
+  .nav-link {
+    position: relative;
+    color: var(--fg-muted);
+    text-decoration: none;
+    font-size: 0.85rem;
+    font-weight: 600;
+    padding: 0.4rem 0;
+    transition: color 0.3s;
+  }
+
+  .nav-link::after {
+    content: '';
+    position: absolute;
+    bottom: -2px;
+    right: 0;
+    width: 0;
+    height: 2px;
+    background: var(--accent);
+    transition: width 0.3s ease;
+  }
+
+  .nav-link:hover, .nav-link.active {
+    color: var(--accent);
+  }
+
+  .nav-link:hover::after, .nav-link.active::after {
+    width: 100%;
+  }
+
+  /* قسم الهيرو */
+  .hero-section {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    padding: 6rem 1.5rem 4rem;
+  }
+
+  .hero-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 1rem;
+    background: var(--accent-dim);
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    font-size: 0.8rem;
+    color: var(--accent);
+    font-weight: 600;
+    margin-bottom: 1.5rem;
+    animation: badgePulse 3s ease-in-out infinite;
+  }
+
+  @keyframes badgePulse {
+    0%, 100% { box-shadow: 0 0 0 0 var(--accent-glow); }
+    50% { box-shadow: 0 0 20px 4px var(--accent-glow); }
+  }
+
+  .hero-title {
+    font-size: clamp(2.5rem, 7vw, 5rem);
+    font-weight: 900;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    margin-bottom: 1.5rem;
+  }
+
+  .hero-title .accent-text {
+    background: linear-gradient(135deg, var(--accent), #f0c060, var(--accent));
+    background-size: 200% 200%;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    animation: shimmer 4s ease-in-out infinite;
+  }
+
+  @keyframes shimmer {
+    0%, 100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+  }
+
+  .hero-desc {
+    font-size: 1.15rem;
+    color: var(--fg-muted);
+    max-width: 640px;
+    margin-bottom: 2.5rem;
+    font-weight: 400;
+  }
+
+  .hero-stats {
+    display: flex;
+    gap: 2.5rem;
+    flex-wrap: wrap;
+  }
+
+  .hero-stat {
+    text-align: center;
+  }
+
+  .hero-stat-value {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 2rem;
+    font-weight: 600;
+    color: var(--accent);
+  }
+
+  .hero-stat-label {
+    font-size: 0.8rem;
+    color: var(--fg-muted);
+    font-weight: 600;
+  }
+
+  /* الأزرار */
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.85rem 2rem;
+    background: var(--accent);
+    color: var(--bg);
+    font-weight: 700;
+    font-size: 0.95rem;
+    border: none;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    text-decoration: none;
+    font-family: 'Cairo', sans-serif;
+  }
+
+  .btn-primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 30px var(--accent-glow);
+  }
+
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.85rem 2rem;
+    background: transparent;
+    color: var(--fg);
+    font-weight: 700;
+    font-size: 0.95rem;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    text-decoration: none;
+    font-family: 'Cairo', sans-serif;
+  }
+
+  .btn-secondary:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    transform: translateY(-2px);
+  }
+
+  /* عنوان الأقسام */
+  .section-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    margin-bottom: 0.75rem;
+  }
+
+  .section-label::before {
+    content: '';
+    width: 24px;
+    height: 2px;
+    background: var(--accent);
+  }
+
+  .section-title {
+    font-size: clamp(1.8rem, 4vw, 2.8rem);
+    font-weight: 900;
+    line-height: 1.2;
+    margin-bottom: 1rem;
+  }
+
+  .section-desc {
+    color: var(--fg-muted);
+    font-size: 1.05rem;
+    max-width: 600px;
+  }
+
+  /* بطاقات الطبقات */
+  .layer-card {
+    position: relative;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 2rem;
+    backdrop-filter: blur(10px);
+    transition: all 0.4s ease;
+    overflow: hidden;
+  }
+
+  .layer-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: 3px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0;
+    transition: opacity 0.4s;
+  }
+
+  .layer-card:hover {
+    border-color: var(--accent);
+    transform: translateY(-6px);
+    box-shadow: 0 20px 60px #00000044;
+  }
+
+  .layer-card:hover::before { opacity: 1; }
+
+  .layer-number {
+    width: 48px;
+    height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--accent-dim);
+    border: 1px solid var(--accent);
+    border-radius: 14px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-weight: 600;
+    font-size: 1.2rem;
+    color: var(--accent);
+    margin-bottom: 1.2rem;
+  }
+
+  .layer-icon {
+    position: absolute;
+    top: 1.5rem;
+    left: 1.5rem;
+    font-size: 2.5rem;
+    opacity: 0.08;
+    color: var(--accent);
+  }
+
+  .layer-title {
+    font-size: 1.25rem;
+    font-weight: 700;
+    margin-bottom: 0.5rem;
+  }
+
+  .layer-subtitle {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.8rem;
+    color: var(--accent);
+    margin-bottom: 1rem;
+    direction: ltr;
+    text-align: right;
+  }
+
+  .layer-desc {
+    color: var(--fg-muted);
+    font-size: 0.92rem;
+    line-height: 1.9;
+  }
+
+  /* مخطط التدفق */
+  .flow-container {
+    position: relative;
+    padding: 2rem 0;
+  }
+
+  .flow-node {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1rem 1.5rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    margin-bottom: 0.5rem;
+    transition: all 0.3s;
+    cursor: default;
+  }
+
+  .flow-node:hover {
+    border-color: var(--accent);
+    background: #1a1a2a80;
+  }
+
+  .flow-node.success { border-right: 3px solid var(--success); }
+  .flow-node.fail { border-right: 3px solid var(--danger); }
+  .flow-node.reset { border-right: 3px solid var(--accent); }
+
+  .flow-icon {
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    flex-shrink: 0;
+    font-size: 1rem;
+  }
+
+  .flow-arrow {
+    text-align: center;
+    color: var(--fg-muted);
+    font-size: 0.75rem;
+    padding: 0.3rem 0;
+    font-family: 'IBM Plex Mono', monospace;
+  }
+
+  /* بطاقة الميزة */
+  .feature-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 2rem;
+    backdrop-filter: blur(10px);
+    transition: all 0.4s ease;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .feature-card:hover {
+    border-color: var(--accent);
+    transform: translateY(-4px);
+    box-shadow: 0 16px 50px #00000033;
+  }
+
+  .feature-icon-wrap {
+    width: 56px;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 16px;
+    margin-bottom: 1.2rem;
+    font-size: 1.3rem;
+  }
+
+  .feature-title {
+    font-size: 1.1rem;
+    font-weight: 700;
+    margin-bottom: 0.6rem;
+  }
+
+  .feature-desc {
+    color: var(--fg-muted);
+    font-size: 0.88rem;
+    line-height: 1.9;
+  }
+
+  /* كود */
+  .code-block {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.82rem;
+    direction: ltr;
+    text-align: left;
+  }
+
+  .code-header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.8rem 1.2rem;
+    background: #0f0f1a;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .code-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+  }
+
+  .code-body {
+    padding: 1.2rem;
+    overflow-x: auto;
+    line-height: 1.8;
+  }
+
+  .code-keyword { color: #c792ea; }
+  .code-func { color: #82aaff; }
+  .code-string { color: #c3e88d; }
+  .code-comment { color: #546e7a; }
+  .code-var { color: #f78c6c; }
+  .code-number { color: #f78c6c; }
+
+  /* أقسام الأوامر */
+  .cmd-row {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1rem 1.5rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    transition: all 0.3s;
+  }
+
+  .cmd-row:hover {
+    border-color: var(--accent);
+    background: #1a1a2a80;
+  }
+
+  .cmd-text {
+    font-family: 'IBM Plex Mono', monospace;
+    background: var(--code-bg);
+    padding: 0.3rem 0.8rem;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    color: var(--accent);
+    direction: ltr;
+    white-space: nowrap;
+  }
+
+  .cmd-desc {
+    color: var(--fg-muted);
+    font-size: 0.88rem;
+  }
+
+  /* البنية التحتية */
+  .infra-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 2.5rem;
+    text-align: center;
+    transition: all 0.4s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .infra-card:hover {
+    border-color: var(--accent);
+    transform: scale(1.03);
+  }
+
+  .infra-icon {
+    font-size: 3rem;
+    margin-bottom: 1.2rem;
+    color: var(--accent);
+    opacity: 0.9;
+  }
+
+  .infra-title {
+    font-size: 1.1rem;
+    font-weight: 700;
+    margin-bottom: 0.5rem;
+  }
+
+  .infra-desc {
+    color: var(--fg-muted);
+    font-size: 0.85rem;
+  }
+
+  /* الرسم البياني الدائري */
+  .chart-container {
+    position: relative;
+    width: 280px;
+    height: 280px;
+    margin: 0 auto;
+  }
+
+  /* فوتر */
+  .site-footer {
+    border-top: 1px solid var(--border);
+    background: #06060a;
+  }
+
+  /* أنيميشن الظهور */
+  .reveal {
+    opacity: 0;
+    transform: translateY(40px);
+    transition: all 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .reveal.visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .reveal-delay-1 { transition-delay: 0.1s; }
+  .reveal-delay-2 { transition-delay: 0.2s; }
+  .reveal-delay-3 { transition-delay: 0.3s; }
+  .reveal-delay-4 { transition-delay: 0.4s; }
+  .reveal-delay-5 { transition-delay: 0.5s; }
+
+  /* خط فاصل زخرفي */
+  .divider {
+    width: 100%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--border), transparent);
+    margin: 0;
+  }
+
+  /* تايملاين عمودي */
+  .timeline-line {
+    position: absolute;
+    right: 23px;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: linear-gradient(to bottom, var(--accent), var(--border), transparent);
+  }
+
+  .timeline-dot {
+    position: absolute;
+    right: 16px;
+    width: 16px;
+    height: 16px;
+    background: var(--bg);
+    border: 2px solid var(--accent);
+    border-radius: 50%;
+    z-index: 2;
+  }
+
+  .timeline-dot.active {
+    background: var(--accent);
+    box-shadow: 0 0 12px var(--accent-glow);
+  }
+
+  /* مؤشر التمرير */
+  .scroll-indicator {
+    position: absolute;
+    bottom: 2rem;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--fg-muted);
+    font-size: 0.75rem;
+    animation: scrollBounce 2s ease-in-out infinite;
+  }
+
+  @keyframes scrollBounce {
+    0%, 100% { transform: translateX(-50%) translateY(0); }
+    50% { transform: translateX(-50%) translateY(8px); }
+  }
+
+  /* شريط التقدم */
+  .progress-bar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 3px;
+    background: linear-gradient(90deg, var(--accent), #f0c060);
+    z-index: 200;
+    transition: width 0.1s linear;
+  }
+
+  /* تلميح */
+  .tooltip-wrap {
+    position: relative;
+  }
+
+  .tooltip-wrap .tooltip-text {
+    visibility: hidden;
+    opacity: 0;
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    background: #1e1e2e;
+    color: var(--fg);
+    padding: 0.5rem 0.8rem;
+    border-radius: 8px;
+    font-size: 0.75rem;
+    white-space: nowrap;
+    border: 1px solid var(--border);
+    transition: all 0.2s;
+    z-index: 50;
+  }
+
+  .tooltip-wrap:hover .tooltip-text {
+    visibility: visible;
+    opacity: 1;
+  }
+
+  /* رسوم متحركة للطبقات */
+  @keyframes layerPulse {
+    0%, 100% { box-shadow: 0 0 0 0 transparent; }
+    50% { box-shadow: 0 0 30px -5px var(--accent-glow); }
+  }
+
+  .layer-card.pulse-anim {
+    animation: layerPulse 3s ease-in-out infinite;
+  }
+
+  /* خطوط البيانات المتحركة */
+  .data-line {
+    position: absolute;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent-glow), transparent);
+    animation: dataFlow 3s linear infinite;
+  }
+
+  @keyframes dataFlow {
+    0% { transform: translateX(-100%); opacity: 0; }
+    50% { opacity: 1; }
+    100% { transform: translateX(100%); opacity: 0; }
+  }
+
+  /* استجابة */
+  @media (max-width: 768px) {
+    .hero-stats { gap: 1.5rem; }
+    .hero-stat-value { font-size: 1.5rem; }
+    .nav-links-desktop { display: none !important; }
+    .mobile-menu-btn { display: flex !important; }
+  }
+
+  @media (min-width: 769px) {
+    .mobile-menu-btn { display: none !important; }
+    .mobile-menu { display: none !important; }
+  }
+
+  /* تقليل الحركة */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+
+<!-- شريط التقدم -->
+<div class="progress-bar" id="progressBar" style="width: 0%;"></div>
+
+<!-- خلفية الشبكة -->
+<div class="grid-bg"></div>
+
+<!-- كانفاس الجسيمات -->
+<canvas id="particleCanvas"></canvas>
+
+<!-- التوهجات -->
+<div class="glow-orb glow-orb-1"></div>
+<div class="glow-orb glow-orb-2"></div>
+
+<!-- المحتوى الرئيسي -->
+<div class="content-wrapper">
+
+  <!-- شريط التنقل -->
+  <nav class="nav-bar" id="navbar">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between h-16">
+      <a href="#hero" class="flex items-center gap-3 text-decoration-none" style="text-decoration:none;">
+        <div style="width:36px;height:36px;background:var(--accent);border-radius:10px;display:flex;align-items:center;justify-content:center;">
+          <i class="fas fa-bolt" style="color:var(--bg);font-size:1rem;"></i>
+        </div>
+        <span style="font-weight:900;font-size:1.1rem;color:var(--fg);">المفرّغ</span>
+      </a>
+
+      <div class="nav-links-desktop flex items-center gap-6" style="display:flex;">
+        <a href="#architecture" class="nav-link">الهندسة</a>
+        <a href="#layers" class="nav-link">الطبقات</a>
+        <a href="#algorithm" class="nav-link">الخوارزمية</a>
+        <a href="#reset" class="nav-link">كسر الحظر</a>
+        <a href="#admin" class="nav-link">الإدارة</a>
+        <a href="#infra" class="nav-link">البنية</a>
+      </div>
+
+      <button class="mobile-menu-btn" id="mobileMenuBtn" style="display:none;align-items:center;justify-content:center;width:40px;height:40px;background:transparent;border:1px solid var(--border);border-radius:10px;color:var(--fg);cursor:pointer;" aria-label="القائمة">
+        <i class="fas fa-bars"></i>
+      </button>
+    </div>
+
+    <!-- قائمة الجوال -->
+    <div class="mobile-menu" id="mobileMenu" style="display:none;padding:1rem 1.5rem 1.5rem;border-top:1px solid var(--border);background:#0a0a0fdd;backdrop-filter:blur(20px);">
+      <div style="display:flex;flex-direction:column;gap:0.8rem;">
+        <a href="#architecture" class="nav-link" onclick="closeMobileMenu()">الهندسة</a>
+        <a href="#layers" class="nav-link" onclick="closeMobileMenu()">الطبقات</a>
+        <a href="#algorithm" class="nav-link" onclick="closeMobileMenu()">الخوارزمية</a>
+        <a href="#reset" class="nav-link" onclick="closeMobileMenu()">كسر الحظر</a>
+        <a href="#admin" class="nav-link" onclick="closeMobileMenu()">الإدارة</a>
+        <a href="#infra" class="nav-link" onclick="closeMobileMenu()">البنية</a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- قسم الهيرو -->
+  <section class="hero-section" id="hero">
+    <div class="max-w-5xl mx-auto text-center" style="position:relative;">
+      <div class="hero-badge">
+        <i class="fas fa-shield-halved"></i>
+        هندسة برمجية متقدمة — 2026
+      </div>
+      <h1 class="hero-title">
+        بنية نظام<br>
+        <span class="accent-text">المفرّغ</span>
+      </h1>
+      <p class="hero-desc" style="margin-left:auto;margin-right:auto;">
+        سيرفر معالجة مصغر يعمل بهندسة غير متزامنة لسحب تفريغات يوتيوب، يعتمد على طابور ذكي، تخزين محلي، وتجاوز جذري لحماية الشبكة — كل ذلك من جهاز محمول واحد.
+      </p>
+      <div style="display:flex;gap:1rem;justify-content:center;flex-wrap:wrap;margin-bottom:3rem;">
+        <a href="#layers" class="btn-primary">
+          <i class="fas fa-layer-group"></i>
+          استكشف الطبقات
+        </a>
+        <a href="#algorithm" class="btn-secondary">
+          <i class="fas fa-diagram-project"></i>
+          الخوارزمية
+        </a>
+      </div>
+      <div class="hero-stats" style="justify-content:center;">
+        <div class="hero-stat">
+          <div class="hero-stat-value" id="statLayers">3</div>
+          <div class="hero-stat-label">طبقات استخراج</div>
+        </div>
+        <div class="hero-stat">
+          <div class="hero-stat-value">5</div>
+          <div class="hero-stat-label">أوامر إدارية</div>
+        </div>
+        <div class="hero-stat">
+          <div class="hero-stat-value">0ms</div>
+          <div class="hero-stat-label">تأخير الكاش</div>
+        </div>
+        <div class="hero-stat">
+          <div class="hero-stat-value">Root</div>
+          <div class="hero-stat-label">صلاحيات الشبكة</div>
+        </div>
+      </div>
+      <div class="scroll-indicator">
+        <span>اكتشف المزيد</span>
+        <i class="fas fa-chevron-down"></i>
+      </div>
+    </div>
+  </section>
+
+  <!-- نظرة عامة على الهندسة -->
+  <section id="architecture" style="padding:6rem 1.5rem;position:relative;">
+    <div class="max-w-7xl mx-auto">
+      <div class="reveal" style="text-align:center;margin-bottom:4rem;">
+        <div class="section-label" style="justify-content:center;">نظرة عامة</div>
+        <h2 class="section-title">القدرات الهندسية للنظام</h2>
+        <p class="section-desc" style="margin-left:auto;margin-right:auto;">
+          النظام ليس مجرد سكريبت تنزيل بسيط، بل هو سيرفر معالجة مصغر يعمل بكفاءة عالية وفق هندسة غير متزامنة
+        </p>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(300px, 1fr));gap:1.5rem;">
+        <div class="feature-card reveal reveal-delay-1">
+          <div class="feature-icon-wrap" style="background:var(--accent-dim);color:var(--accent);">
+            <i class="fas fa-layer-group"></i>
+          </div>
+          <div class="feature-title">نظام الطبقات الثلاثية</div>
+          <div class="feature-desc">كل رابط يمر بـ 3 بوابات منطقية متتالية قبل أن يتم تفريغه، لضمان أقصى سرعة وتخفيف الضغط على الشبكة.</div>
+        </div>
+        <div class="feature-card reveal reveal-delay-2">
+          <div class="feature-icon-wrap" style="background:#3ecf8e22;color:var(--success);">
+            <i class="fas fa-database"></i>
+          </div>
+          <div class="feature-title">قاعدة بيانات SQLite</div>
+          <div class="feature-desc">جداول مخصصة للمستخدمين، الطابور، الإحصائيات اليومية والتراكمية — كل شيء مُدار محلياً دون خوادم خارجية.</div>
+        </div>
+        <div class="feature-card reveal reveal-delay-3">
+          <div class="feature-icon-wrap" style="background:#ef444422;color:var(--danger);">
+            <i class="fas fa-rotate"></i>
+          </div>
+          <div class="feature-title">إعادة تعيين الراديو</div>
+          <div class="feature-desc">بروتوكول Root لقطع الطاقة فيزيائياً عن مودم الراديو واستخراج IP جديد كلياً عند الحظر.</div>
+        </div>
+        <div class="feature-card reveal reveal-delay-4">
+          <div class="feature-icon-wrap" style="background:#818cf822;color:#818cf8;">
+            <i class="fas fa-tower-broadcast"></i>
+          </div>
+          <div class="feature-title">معالجة متعددة المسارات</div>
+          <div class="feature-desc">Main Thread للرسائل و Worker Thread منفصل للطابور، لضمان استجابة فورية حتى تحت الضغط.</div>
+        </div>
+        <div class="feature-card reveal reveal-delay-5">
+          <div class="feature-icon-wrap" style="background:#f59e0b22;color:#f59e0b;">
+            <i class="fas fa-terminal"></i>
+          </div>
+          <div class="feature-title">تحكم منخفض المستوى</div>
+          <div class="feature-desc">تكامل كامل مع Bash وصلاحيات Root لإدارة الشبكة والمودم على مستوى النواة.</div>
+        </div>
+        <div class="feature-card reveal reveal-delay-5">
+          <div class="feature-icon-wrap" style="background:#06b6d422;color:#06b6d4;">
+            <i class="fas fa-mobile-screen-button"></i>
+          </div>
+          <div class="feature-title">خادم Edge محمول</div>
+          <div class="feature-desc">استغلال مثالي للعتاد المحمول (Pixel 2 XL) لبناء خادم خفيف وفعال في بيئة Termux.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="divider"></div>
+
+  <!-- الطبقات الثلاثية -->
+  <section id="layers" style="padding:6rem 1.5rem;position:relative;">
+    <div class="max-w-6xl mx-auto">
+      <div class="reveal" style="text-align:center;margin-bottom:4rem;">
+        <div class="section-label" style="justify-content:center;">هندسة الاستخراج</div>
+        <h2 class="section-title">نظام الطبقات الثلاثية <span style="color:var(--accent);">&#x1F504;</span></h2>
+        <p class="section-desc" style="margin-left:auto;margin-right:auto;">
+          لضمان أقصى سرعة وتخفيف الضغط على الشبكة، يمر كل رابط مرسل بـ 3 بوابات منطقية متتالية
+        </p>
+      </div>
+
+      <div style="display:grid;gap:1.5rem;">
+        <!-- الطبقة 1 -->
+        <div class="layer-card pulse-anim reveal reveal-delay-1">
+          <div class="layer-icon"><i class="fas fa-hard-drive"></i></div>
+          <div class="layer-number">1</div>
+          <div class="layer-title">ذاكرة التخزين المحلي</div>
+          <div class="layer-subtitle">Local Cache</div>
+          <div class="layer-desc">
+            بحث سريع جداً في مجلد <code style="background:var(--code-bg);padding:0.15rem 0.5rem;border-radius:6px;font-family:'IBM Plex Mono',monospace;font-size:0.82rem;color:var(--accent);direction:ltr;">transcripts/</code> باستخدام مكتبة <code style="background:var(--code-bg);padding:0.15rem 0.5rem;border-radius:6px;font-family:'IBM Plex Mono',monospace;font-size:0.82rem;color:var(--accent);direction:ltr;">glob</code>. إذا وُجد الملف (تم سحبه سابقاً)، يُرسل فوراً بدون أي طلب شبكي — تأخير شبه معدوم.
+          </div>
+          <div style="margin-top:1rem;display:flex;gap:0.5rem;flex-wrap:wrap;">
+            <span style="font-size:0.75rem;padding:0.25rem 0.7rem;background:var(--success);color:var(--bg);border-radius:6px;font-weight:600;">أسرع طبقة</span>
+            <span style="font-size:0.75rem;padding:0.25rem 0.7rem;background:var(--accent-dim);color:var(--accent);border-radius:6px;font-weight:600;">0 شبكة</span>
+          </div>
+        </div>
+
+        <!-- سهم -->
+        <div class="reveal" style="text-align:center;color:var(--fg-muted);font-size:0.8rem;padding:0.3rem 0;">
+          <i class="fas fa-arrow-down" style="color:var(--accent);"></i> غير موجود في الكاش
+        </div>
+
+        <!-- الطبقة 2 -->
+        <div class="layer-card reveal reveal-delay-2">
+          <div class="layer-icon"><i class="fas fa-magnifying-glass-chart"></i></div>
+          <div class="layer-number">2</div>
+          <div class="layer-title">منصة باحث</div>
+          <div class="layer-subtitle">Baheth API</div>
+          <div class="layer-desc">
+            طلب HTTP سريع لخوادم باحث للتحقق من توفر الترجمة الإسلامية الدقيقة. إذا وُجدت، تُحفظ كملف محلي وتُرسل، مما يوفر استهلاك باقة الإنترنت ويقلل الضغط على يوتيوب.
+          </div>
+          <div style="margin-top:1rem;display:flex;gap:0.5rem;flex-wrap:wrap;">
+            <span style="font-size:0.75rem;padding:0.25rem 0.7rem;background:#818cf8;color:var(--bg);border-radius:6px;font-weight:600;">محتوى مراجع</span>
+            <span style="font-size:0.75rem;padding:0.25rem 0.7rem;background:var(--accent-dim);color:var(--accent);border-radius:6px;font-weight:600;">توفير الإنترنت</span>
+          </div>
+        </div>
+
+        <!-- سهم -->
+        <div class="reveal" style="text-align:center;color:var(--fg-muted);font-size:0.8rem;padding:0.3rem 0;">
+          <i class="fas fa-arrow-down" style="color:var(--accent);"></i> فشل / غير موجود
+        </div>
+
+        <!-- الطبقة 3 -->
+        <div class="layer-card reveal reveal-delay-3">
+          <div class="layer-icon"><i class="fas fa-gears"></i></div>
+          <div class="layer-number">3</div>
+          <div class="layer-title">طابور المعالجة</div>
+          <div class="layer-subtitle">yt-dlp — The Worker Queue</div>
+          <div class="layer-desc">
+            إذا فشلت الطبقتان السابقتان، يُسجل الفيديو في قاعدة بيانات <code style="background:var(--code-bg);padding:0.15rem 0.5rem;border-radius:6px;font-family:'IBM Plex Mono',monospace;font-size:0.82rem;color:var(--accent);direction:ltr;">queue</code>، ليتولى الـ Worker Thread سحبه مباشرة من خوادم يوتيوب تسلسلياً لضمان عدم انهيار السيرفر.
+          </div>
+          <div style="margin-top:1rem;display:flex;gap:0.5rem;flex-wrap:wrap;">
+            <span style="font-size:0.75rem;padding:0.25rem 0.7rem;background:var(--danger);color:#fff;border-radius:6px;font-weight:600;">الملاذ الأخير</span>
+            <span style="font-size:0.75rem;padding:0.25rem 0.7rem;background:var(--accent-dim);color:var(--accent);border-radius:6px;font-weight:600;">معالجة تسلسلية</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="divider"></div>
+
+  <!-- الخوارزمية -->
+  <section id="algorithm" style="padding:6rem 1.5rem;position:relative;">
+    <div class="max-w-4xl mx-auto">
+      <div class="reveal" style="text-align:center;margin-bottom:4rem;">
+        <div class="section-label" style="justify-content:center;">معالجة الروابط</div>
+        <h2 class="section-title">الخوارزمية الفعلية</h2>
+        <p class="section-desc" style="margin-left:auto;margin-right:auto;">
+          مسار كل رابط من لحظة استلامه حتى إرسال التفريغ للمستخدم
+        </p>
+      </div>
+
+      <div class="flow-container reveal">
+        <div class="flow-node" style="border-color:var(--accent);background:var(--accent-dim);">
+          <div class="flow-icon" style="background:var(--accent);color:var(--bg);">
+            <i class="fas fa-link"></i>
+          </div>
+          <div>
+            <div style="font-weight:700;">وصول الرابط</div>
+            <div style="font-size:0.82rem;color:var(--fg-muted);">فيديو أو قائمة تشغيل</div>
+          </div>
+        </div>
+
+        <div class="flow-arrow"><i class="fas fa-arrow-down"></i></div>
+
+        <div class="flow-node">
+          <div class="flow-icon" style="background:#818cf833;color:#818cf8;">
+            <i class="fas fa-folder-open"></i>
+          </div>
+          <div>
+            <div style="font-weight:700;">فحص مجلد التخزين المحلي</div>
+            <div style="font-size:0.82rem;color:var(--fg-muted);">بحث glob في transcripts/</div>
+          </div>
+          <div style="margin-right:auto;display:flex;gap:0.5rem;">
+            <span style="font-size:0.72rem;padding:0.2rem 0.6rem;background:var(--success);color:var(--bg);border-radius:5px;font-weight:600;">موجود → إرسال فوري</span>
+            <span style="font-size:0.72rem;padding:0.2rem 0.6rem;background:var(--danger);color:#fff;border-radius:5px;font-weight:600;">غير موجود ↓</span>
+          </div>
+        </div>
+
+        <div class="flow-arrow"><i class="fas fa-arrow-down"></i></div>
+
+        <div class="flow-node">
+          <div class="flow-icon" style="background:#06b6d433;color:#06b6d4;">
+            <i class="fas fa-cloud-arrow-down"></i>
+          </div>
+          <div>
+            <div style="font-weight:700;">الاستعلام عبر API باحث</div>
+            <div style="font-size:0.82rem;color:var(--fg-muted);">طلب HTTP للتحقق من الترجمة</div>
+          </div>
+          <div style="margin-right:auto;display:flex;gap:0.5rem;">
+            <span style="font-size:0.72rem;padding:0.2rem 0.6rem;background:var(--success);color:var(--bg);border-radius:5px;font-weight:600;">نجاح → حفظ وإرسال</span>
+            <span style="font-size:0.72rem;padding:0.2rem 0.6rem;background:var(--danger);color:#fff;border-radius:5px;font-weight:600;">فشل ↓</span>
+          </div>
+        </div>
+
+        <div class="flow-arrow"><i class="fas fa-arrow-down"></i></div>
+
+        <div class="flow-node">
+          <div class="flow-icon" style="background:var(--accent-dim);color:var(--accent);">
+            <i class="fas fa-list-check"></i>
+          </div>
+          <div>
+            <div style="font-weight:700;">إدخال الرابط في قاعدة بيانات Queue</div>
+            <div style="font-size:0.82rem;color:var(--fg-muted);">تسجيل في SQLite للمعالجة اللاحقة</div>
+          </div>
+        </div>
+
+        <div class="flow-arrow"><i class="fas fa-arrow-down"></i></div>
+
+        <div class="flow-node">
+          <div class="flow-icon" style="background:#f59e0b33;color:#f59e0b;">
+            <i class="fas fa-download"></i>
+          </div>
+          <div>
+            <div style="font-weight:700;">yt-dlp يسحب عبر Worker Thread</div>
+            <div style="font-size:0.82rem;color:var(--fg-muted);">سحب مباشر من خوادم يوتيوب</div>
+          </div>
+        </div>
+
+        <div class="flow-arrow"><i class="fas fa-arrow-down"></i></div>
+
+        <div class="flow-node reset">
+          <div class="flow-icon" style="background:var(--danger);color:#fff;">
+            <i class="fas fa-ban"></i>
+          </div>
+          <div>
+            <div style="font-weight:700;">حظر (403 / NETWORK_ERROR)؟</div>
+            <div style="font-size:0.82rem;color:var(--fg-muted);">تجاوز الحماية عبر Hard Radio Reset</div>
+          </div>
+          <div style="margin-right:auto;">
+            <span style="font-size:0.72rem;padding:0.2rem 0.6rem;background:var(--accent);color:var(--bg);border-radius:5px;font-weight:600;">إعادة تعيين IP → إعادة المحاولة</span>
+          </div>
+        </div>
+
+        <div class="flow-arrow"><i class="fas fa-arrow-down"></i></div>
+
+        <div class="flow-node success" style="border-color:var(--success);">
+          <div class="flow-icon" style="background:var(--success);color:var(--bg);">
+            <i class="fas fa-check"></i>
+          </div>
+          <div>
+            <div style="font-weight:700;">إرسال التفريغ للمستخدم</div>
+            <div style="font-size:0.82rem;color:var(--fg-muted);">حفظ محلي + إرسال فوري</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="divider"></div>
+
+  <!-- بروتوكول كسر الحظر -->
+  <section id="reset" style="padding:6rem 1.5rem;position:relative;">
+    <div class="max-w-6xl mx-auto">
+      <div class="reveal" style="text-align:center;margin-bottom:4rem;">
+        <div class="section-label" style="justify-content:center;">بروتوكول متقدم</div>
+        <h2 class="section-title">كسر الحظر <span style="color:var(--accent);">&#x1F680;</span></h2>
+        <p class="section-desc" style="margin-left:auto;margin-right:auto;">
+          بروتوكول Hard Radio Reset — تجاوز جذري لقيود يوتيوب باستخدام صلاحيات الجذور
+        </p>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:2rem;align-items:start;" class="reveal">
+        <!-- النص -->
+        <div style="display:flex;flex-direction:column;gap:1.5rem;">
+          <div style="background:var(--bg-card);border:1px solid var(--danger);border-radius:16px;padding:1.5rem;">
+            <div style="display:flex;align-items:center;gap:0.7rem;margin-bottom:0.8rem;">
+              <i class="fas fa-triangle-exclamation" style="color:var(--danger);"></i>
+              <span style="font-weight:700;color:var(--danger);">المشكلة</span>
+            </div>
+            <p style="color:var(--fg-muted);font-size:0.9rem;">
+              عند السحب المكثف باستخدام yt-dlp، يفرض يوتيوب قيوداً ويحظر الـ IP بخطأ 403 أو NETWORK_ERROR. الأساليب التقليدية (وضع الطيران) تغير الشاشة فقط دون قطع الجلسة.
+            </p>
+          </div>
+
+          <div style="background:var(--bg-card);border:1px solid var(--success);border-radius:16px;padding:1.5rem;">
+            <div style="display:flex;align-items:center;gap:0.7rem;margin-bottom:0.8rem;">
+              <i class="fas fa-lightbulb" style="color:var(--success);"></i>
+              <span style="font-weight:700;color:var(--success);">الحل</span>
+            </div>
+            <p style="color:var(--fg-muted);font-size:0.9rem;">
+              البوت يشغل سكريبت <code style="background:var(--code-bg);padding:0.15rem 0.5rem;border-radius:6px;font-family:'IBM Plex Mono',monospace;font-size:0.82rem;color:var(--accent);direction:ltr;">reset_ip.sh</code> ينفذ أوامر <code style="background:var(--code-bg);padding:0.15rem 0.5rem;border-radius:6px;font-family:'IBM Plex Mono',monospace;font-size:0.82rem;color:var(--accent);direction:ltr;">su -c</code> لقطع الطاقة فيزيائياً عن مودم الراديو في المعالج، ثم يعيد إقلاعه — مما يجبر برج الاتصال على منح IP جديد كلياً.
+            </p>
+          </div>
+
+          <div style="background:var(--bg-card);border:1px solid var(--accent);border-radius:16px;padding:1.5rem;">
+            <div style="display:flex;align-items:center;gap:0.7rem;margin-bottom:0.8rem;">
+              <i class="fas fa-rotate-right" style="color:var(--accent);"></i>
+              <span style="font-weight:700;color:var(--accent);">الاسترداد</span>
+            </div>
+            <p style="color:var(--fg-muted);font-size:0.9rem;">
+              بعد الحصول على IP جديد، يعيد البوت محاولة سحب الفيديو عبر متغير <code style="background:var(--code-bg);padding:0.15rem 0.5rem;border-radius:6px;font-family:'IBM Plex Mono',monospace;font-size:0.82rem;color:var(--accent);direction:ltr;">retry_task</code> لكي لا يضيع حق المستخدم.
+            </p>
+          </div>
+        </div>
+
+        <!-- الكود -->
+        <div>
+          <div class="code-block">
+            <div class="code-header">
+              <div class="code-dot" style="background:#ef4444;"></div>
+              <div class="code-dot" style="background:#f59e0b;"></div>
+              <div class="code-dot" style="background:#22c55e;"></div>
+              <span style="color:var(--fg-muted);font-size:0.78rem;margin-right:0.5rem;">reset_ip.sh</span>
+            </div>
+            <div class="code-body">
+<span class="code-comment">#!/bin/bash</span>
+<span class="code-comment"># Hard Radio Reset Protocol</span>
+<span class="code-comment"># قطع الطاقة فيزيائياً عن مودم الراديو</span>
+
+<span class="code-keyword">su</span> -c <span class="code-string">"echo 0 > /sys/class/rfkill/rfkill0/state"</span>
+<span class="code-keyword">sleep</span> <span class="code-number">3</span>
+<span class="code-keyword">su</span> -c <span class="code-string">"echo 1 > /sys/class/rfkill/rfkill0/state"</span>
+<span class="code-keyword">sleep</span> <span class="code-number">5</span>
+
+<span class="code-comment"># التحقق من IP الجديد</span>
+<span class="code-var">NEW_IP</span>=$(<span class="code-func">curl</span> -s ifconfig.me)
+<span class="code-keyword">echo</span> <span class="code-string">"IP جديد: $NEW_IP"</span>
+
+<span class="code-comment"># إشارة للبوت بإعادة المحاولة</span>
+<span class="code-keyword">echo</span> <span class="code-string">"RESET_OK"</span>
+            </div>
+          </div>
+
+          <div style="margin-top:1.5rem;display:grid;grid-template-columns:1fr 1fr;gap:1rem;">
+            <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:1.2rem;text-align:center;">
+              <div style="font-family:'IBM Plex Mono',monospace;font-size:1.5rem;font-weight:600;color:var(--danger);">403</div>
+              <div style="font-size:0.78rem;color:var(--fg-muted);margin-top:0.3rem;">خطأ يوتيوب</div>
+            </div>
+            <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:1.2rem;text-align:center;">
+              <div style="font-family:'IBM Plex Mono',monospace;font-size:1.5rem;font-weight:600;color:var(--success);">~8s</div>
+              <div style="font-size:0.78rem;color:var(--fg-muted);margin-top:0.3rem;">وقت إعادة التعيين</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="divider"></div>
+
+  <!-- لوحة التحكم -->
+  <section id="admin" style="padding:6rem 1.5rem;position:relative;">
+    <div class="max-w-5xl mx-auto">
+      <div class="reveal" style="text-align:center;margin-bottom:4rem;">
+        <div class="section-label" style="justify-content:center;">صلاحيات الإدارة</div>
+        <h2 class="section-title">لوحة تحكم النظام المدمجة</h2>
+        <p class="section-desc" style="margin-left:auto;margin-right:auto;">
+          جميع مهام السيرفر تُدار من داخل التيليجرام دون الحاجة للاتصال الطرفي (SSH)
+        </p>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:1rem;">
+        <div class="cmd-row reveal reveal-delay-1">
+          <div class="cmd-text">/stats</div>
+          <div class="cmd-desc">عرض تفصيلي: الطابور الحالي، عدد الملفات، إحصائيات نجاح/فشل اليوم، الإحصائيات التراكمية مصنفة حسب المصدر (محلي، API، يوتيوب)</div>
+        </div>
+        <div class="cmd-row reveal reveal-delay-2">
+          <div class="cmd-text">/users</div>
+          <div class="cmd-desc">عرض قائمة بأكثر 20 مستخدماً نشاطاً في البوت، وجلب إجمالي عدد المسجلين من SQLite</div>
+        </div>
+        <div class="cmd-row reveal reveal-delay-3">
+          <div class="cmd-text">/toggle_data</div>
+          <div class="cmd-desc">أمر إداري لتشغيل سكريبت reset_ip.sh في حال وجود بطء في الشبكة، مع جلب وعرض الـ IP يدوياً لتغييره</div>
+        </div>
+        <div class="cmd-row reveal reveal-delay-4">
+          <div class="cmd-text">/update_ytdlp</div>
+          <div class="cmd-desc">تحديث مكتبة الاستخراج yt-dlp تلقائياً لتجاوز أي تحديثات أمنية جديدة من يوتيوب</div>
+        </div>
+        <div class="cmd-row reveal reveal-delay-5">
+          <div class="cmd-text">/broadcast</div>
+          <div class="cmd-desc">إرسال تعميمات لجميع المستخدمين. يمر البوت على كل الحسابات في قاعدة البيانات ويرسل الرسالة برمجياً</div>
+        </div>
+      </div>
+
+      <!-- محاكاة لوحة الإحصائيات -->
+      <div class="reveal" style="margin-top:3rem;background:var(--bg-card);border:1px solid var(--border);border-radius:20px;padding:2rem;backdrop-filter:blur(10px);">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.5rem;flex-wrap:wrap;gap:1rem;">
+          <div>
+            <div style="font-weight:700;font-size:1.1rem;">لوحة الإحصائيات الحية</div>
+            <div style="font-size:0.82rem;color:var(--fg-muted);">محاكاة تفاعلية — البيانات تتحدث تلقائياً</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:0.5rem;">
+            <span style="width:8px;height:8px;background:var(--success);border-radius:50%;animation:badgePulse 2s infinite;"></span>
+            <span style="font-size:0.78rem;color:var(--success);font-weight:600;">مباشر</span>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(140px, 1fr));gap:1rem;margin-bottom:2rem;">
+          <div style="background:var(--code-bg);border-radius:14px;padding:1.2rem;text-align:center;">
+            <div style="font-size:0.75rem;color:var(--fg-muted);margin-bottom:0.3rem;">الطابور</div>
+            <div id="liveQueue" style="font-family:'IBM Plex Mono',monospace;font-size:1.8rem;font-weight:600;color:var(--accent);">0</div>
+          </div>
+          <div style="background:var(--code-bg);border-radius:14px;padding:1.2rem;text-align:center;">
+            <div style="font-size:0.75rem;color:var(--fg-muted);margin-bottom:0.3rem;">ملفات محفوظة</div>
+            <div id="liveFiles" style="font-family:'IBM Plex Mono',monospace;font-size:1.8rem;font-weight:600;color:var(--success);">0</div>
+          </div>
+          <div style="background:var(--code-bg);border-radius:14px;padding:1.2rem;text-align:center;">
+            <div style="font-size:0.75rem;color:var(--fg-muted);margin-bottom:0.3rem;">نجاح اليوم</div>
+            <div id="liveSuccess" style="font-family:'IBM Plex Mono',monospace;font-size:1.8rem;font-weight:600;color:#22c55e;">0</div>
+          </div>
+          <div style="background:var(--code-bg);border-radius:14px;padding:1.2rem;text-align:center;">
+            <div style="font-size:0.75rem;color:var(--fg-muted);margin-bottom:0.3rem;">فشل اليوم</div>
+            <div id="liveFail" style="font-family:'IBM Plex Mono',monospace;font-size:1.8rem;font-weight:600;color:var(--danger);">0</div>
+          </div>
+        </div>
+
+        <!-- رسم بياني بسيط -->
+        <div style="display:flex;align-items:flex-end;gap:4px;height:100px;padding:0 0.5rem;" id="liveChart">
+        </div>
+        <div style="display:flex;justify-content:space-between;padding:0.5rem 0.5rem 0;font-size:0.7rem;color:var(--fg-muted);">
+          <span>قبل 6 أيام</span>
+          <span>قبل 5 أيام</span>
+          <span>قبل 4 أيام</span>
+          <span>قبل 3 أيام</span>
+          <span>قبل يومين</span>
+          <span>أمس</span>
+          <span>اليوم</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="divider"></div>
+
+  <!-- البنية التحتية -->
+  <section id="infra" style="padding:6rem 1.5rem;position:relative;">
+    <div class="max-w-6xl mx-auto">
+      <div class="reveal" style="text-align:center;margin-bottom:4rem;">
+        <div class="section-label" style="justify-content:center;">البنية التحتية</div>
+        <h2 class="section-title">بيئة الخادم <span style="color:var(--accent);">&#x2699;</span></h2>
+        <p class="section-desc" style="margin-left:auto;margin-right:auto;">
+          استغلال مثالي للعتاد المحمول لبناء خادم Edge خفيف وفعال
+        </p>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:1.5rem;margin-bottom:4rem;">
+        <div class="infra-card reveal reveal-delay-1">
+          <div class="infra-icon"><i class="fas fa-microchip"></i></div>
+          <div class="infra-title">Python Engine</div>
+          <div class="infra-desc">محرك المعالجة الرئيسي مع Threading</div>
+        </div>
+        <div class="infra-card reveal reveal-delay-2">
+          <div class="infra-icon"><i class="fas fa-database"></i></div>
+          <div class="infra-title">SQLite DB</div>
+          <div class="infra-desc">users, queue, system_stats, daily_stats</div>
+        </div>
+        <div class="infra-card reveal reveal-delay-3">
+          <div class="infra-icon"><i class="fas fa-shield-halved"></i></div>
+          <div class="infra-title">Root Access</div>
+          <div class="infra-desc">تحكم كامل بالمودم والشبكة</div>
+        </div>
+        <div class="infra-card reveal reveal-delay-4">
+          <div class="infra-icon"><i class="fas fa-mobile-screen-button"></i></div>
+          <div class="infra-title">Pixel 2 XL</div>
+          <div class="infra-desc">بيئة Termux — خادم محمول</div>
+        </div>
+      </div>
+
+      <!-- رسم تخطيطي للبنية -->
+      <div class="reveal" style="background:var(--bg-card);border:1px solid var(--border);border-radius:20px;padding:2.5rem;backdrop-filter:blur(10px);overflow:hidden;position:relative;">
+        <div class="data-line" style="top:30%;width:100%;"></div>
+        <div class="data-line" style="top:65%;width:100%;animation-delay:1.5s;"></div>
+
+        <div style="font-weight:700;font-size:1.1rem;margin-bottom:2rem;text-align:center;">مخطط تدفق البيانات</div>
+
+        <div style="display:flex;align-items:center;justify-content:center;gap:2rem;flex-wrap:wrap;position:relative;z-index:2;">
+          <!-- Telegram -->
+          <div style="text-align:center;">
+            <div style="width:80px;height:80px;background:#229ed922;border:1px solid #229ed9;border-radius:20px;display:flex;align-items:center;justify-content:center;margin:0 auto 0.8rem;font-size:2rem;color:#229ed9;">
+              <i class="fab fa-telegram"></i>
+            </div>
+            <div style="font-size:0.85rem;font-weight:600;">تيليجرام</div>
+            <div style="font-size:0.72rem;color:var(--fg-muted);">واجهة المستخدم</div>
+          </div>
+
+          <i class="fas fa-arrows-left-right" style="color:var(--fg-muted);font-size:1.2rem;"></i>
+
+          <!-- Main Thread -->
+          <div style="text-align:center;">
+            <div style="width:80px;height:80px;background:var(--accent-dim);border:1px solid var(--accent);border-radius:20px;display:flex;align-items:center;justify-content:center;margin:0 auto 0.8rem;font-size:2rem;color:var(--accent);">
+              <i class="fas fa-brain"></i>
+            </div>
+            <div style="font-size:0.85rem;font-weight:600;">Main Thread</div>
+            <div style="font-size:0.72rem;color:var(--fg-muted);">معالجة الرسائل</div>
+          </div>
+
+          <i class="fas fa-arrows-left-right" style="color:var(--fg-muted);font-size:1.2rem;"></i>
+
+          <!-- SQLite -->
+          <div style="text-align:center;">
+            <div style="width:80px;height:80px;background:#3ecf8e22;border:1px solid var(--success);border-radius:20px;display:flex;align-items:center;justify-content:center;margin:0 auto 0.8rem;font-size:2rem;color:var(--success);">
+              <i class="fas fa-database"></i>
+            </div>
+            <div style="font-size:0.85rem;font-weight:600;">SQLite</div>
+            <div style="font-size:0.72rem;color:var(--fg-muted);">قاعدة البيانات</div>
+          </div>
+
+          <i class="fas fa-arrows-left-right" style="color:var(--fg-muted);font-size:1.2rem;"></i>
+
+          <!-- Worker Thread -->
+          <div style="text-align:center;">
+            <div style="width:80px;height:80px;background:#818cf822;border:1px solid #818cf8;border-radius:20px;display:flex;align-items:center;justify-content:center;margin:0 auto 0.8rem;font-size:2rem;color:#818cf8;">
+              <i class="fas fa-gears"></i>
+            </div>
+            <div style="font-size:0.85rem;font-weight:600;">Worker Thread</div>
+            <div style="font-size:0.72rem;color:var(--fg-muted);">طابور السحب</div>
+          </div>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:center;gap:2rem;margin-top:2rem;flex-wrap:wrap;position:relative;z-index:2;">
+          <!-- yt-dlp -->
+          <div style="text-align:center;">
+            <div style="width:70px;height:70px;background:#ef444422;border:1px solid var(--danger);border-radius:18px;display:flex;align-items:center;justify-content:center;margin:0 auto 0.8rem;font-size:1.6rem;color:var(--danger);">
+              <i class="fab fa-youtube"></i>
+            </div>
+            <div style="font-size:0.82rem;font-weight:600;">yt-dlp</div>
+            <div style="font-size:0.72rem;color:var(--fg-muted);">سحب من يوتيوب</div>
+          </div>
+
+          <i class="fas fa-arrow-left" style="color:var(--fg-muted);"></i>
+
+          <!-- Root Reset -->
+          <div style="text-align:center;">
+            <div style="width:70px;height:70px;background:var(--accent-dim);border:1px solid var(--accent);border-radius:18px;display:flex;align-items:center;justify-content:center;margin:0 auto 0.8rem;font-size:1.6rem;color:var(--accent);">
+              <i class="fas fa-rotate-right"></i>
+            </div>
+            <div style="font-size:0.82rem;font-weight:600;">Root Reset</div>
+            <div style="font-size:0.72rem;color:var(--fg-muted);">تغيير IP</div>
+          </div>
+
+          <i class="fas fa-arrow-left" style="color:var(--fg-muted);"></i>
+
+          <!-- Local Storage -->
+          <div style="text-align:center;">
+            <div style="width:70px;height:70px;background:#06b6d422;border:1px solid #06b6d4;border-radius:18px;display:flex;align-items:center;justify-content:center;margin:0 auto 0.8rem;font-size:1.6rem;color:#06b6d4;">
+              <i class="fas fa-hard-drive"></i>
+            </div>
+            <div style="font-size:0.82rem;font-weight:600;">Local Cache</div>
+            <div style="font-size:0.72rem;color:var(--fg-muted);">التخزين المحلي</div>
+          </div>
+
+          <i class="fas fa-arrow-left" style="color:var(--fg-muted);"></i>
+
+          <!-- Baheth -->
+          <div style="text-align:center;">
+            <div style="width:70px;height:70px;background:#f59e0b22;border:1px solid #f59e0b;border-radius:18px;display:flex;align-items:center;justify-content:center;margin:0 auto 0.8rem;font-size:1.6rem;color:#f59e0b;">
+              <i class="fas fa-mosque"></i>
+            </div>
+            <div style="font-size:0.82rem;font-weight:600;">باحث API</div>
+            <div style="font-size:0.72rem;color:var(--fg-muted);">محتوى إسلامي</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="divider"></div>
+
+  <!-- قسم الملخص التقني -->
+  <section style="padding:6rem 1.5rem;position:relative;">
+    <div class="max-w-4xl mx-auto">
+      <div class="reveal" style="text-align:center;margin-bottom:4rem;">
+        <div class="section-label" style="justify-content:center;">الملخص التقني</div>
+        <h2 class="section-title">مكونات النظام في لمحة</h2>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:1.5rem;">
+        <div class="feature-card reveal reveal-delay-1">
+          <div style="display:flex;align-items:center;gap:0.7rem;margin-bottom:1rem;">
+            <div style="width:40px;height:40px;background:var(--accent-dim);border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--accent);font-size:1.1rem;">
+              <i class="fas fa-hard-drive"></i>
+            </div>
+            <div class="feature-title" style="margin-bottom:0;">التخزين المحلي</div>
+          </div>
+          <div class="feature-desc">أي تفريغ يتم سحبه يُحفظ محلياً بصيغة .TXT. إذا طلب مستخدم آخر نفس المقطع، يتم جلبه فوراً من الذاكرة الداخلية دون الحاجة لأي معالجة شبكية.</div>
+        </div>
+
+        <div class="feature-card reveal reveal-delay-2">
+          <div style="display:flex;align-items:center;gap:0.7rem;margin-bottom:1rem;">
+            <div style="width:40px;height:40px;background:#06b6d422;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#06b6d4;font-size:1.1rem;">
+              <i class="fas fa-magnifying-glass"></i>
+            </div>
+            <div class="feature-title" style="margin-bottom:0;">تكامل API باحث</div>
+          </div>
+          <div class="feature-desc">طبقة ذكية للمحتوى العربي والإسلامي. البوت يستعلم من قواعد بيانات "باحث" لجلب التفريغات المراجعة بدقة عالية قبل محاولة السحب المباشر.</div>
+        </div>
+
+        <div class="feature-card reveal reveal-delay-3">
+          <div style="display:flex;align-items:center;gap:0.7rem;margin-bottom:1rem;">
+            <div style="width:40px;height:40px;background:#818cf822;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#818cf8;font-size:1.1rem;">
+              <i class="fas fa-list-check"></i>
+            </div>
+            <div class="feature-title" style="margin-bottom:0;">نظام الطابور</div>
+          </div>
+          <div class="feature-desc">البوت يستقبل الروابط وقوائم التشغيل ويضعها في طابور SQLite، ثم يقوم Worker Thread بمعالجتها تسلسلياً لضمان عدم انهيار السيرفر تحت الضغط.</div>
+        </div>
+
+        <div class="feature-card reveal reveal-delay-4">
+          <div style="display:flex;align-items:center;gap:0.7rem;margin-bottom:1rem;">
+            <div style="width:40px;height:40px;background:var(--danger);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:1.1rem;">
+              <i class="fas fa-rotate"></i>
+            </div>
+            <div class="feature-title" style="margin-bottom:0;">تجاوز الحظر</div>
+          </div>
+          <div class="feature-desc">عند كشف يوتيوب لنشاط السحب، يقوم النظام بتنفيذ سكريبت بصلاحيات الروت لقطع طاقة المودم واستخراج IP جديد تلقائياً.</div>
+        </div>
+
+        <div class="feature-card reveal reveal-delay-5">
+          <div style="display:flex;align-items:center;gap:0.7rem;margin-bottom:1rem;">
+            <div style="width:40px;height:40px;background:var(--success);border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--bg);font-size:1.1rem;">
+              <i class="fas fa-chart-bar"></i>
+            </div>
+            <div class="feature-title" style="margin-bottom:0;">لوحة الإحصائيات</div>
+          </div>
+          <div class="feature-desc">مراقبة حية للطابور، وعدد الملفات المحفوظة، وإحصائيات النجاح والفشل اليومية والكلية مصنفة حسب طبقة الاستخراج.</div>
+        </div>
+
+        <div class="feature-card reveal reveal-delay-5">
+          <div style="display:flex;align-items:center;gap:0.7rem;margin-bottom:1rem;">
+            <div style="width:40px;height:40px;background:#f59e0b22;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#f59e0b;font-size:1.1rem;">
+              <i class="fas fa-bullhorn"></i>
+            </div>
+            <div class="feature-title" style="margin-bottom:0;">التعميم التلقائي</div>
+          </div>
+          <div class="feature-desc">نظام رسائل مدمج يقرأ جميع المسجلين في قاعدة البيانات ويقوم بتوزيع الرسائل عليهم برمجياً بإرسال آمن.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- الفوتر -->
+  <footer class="site-footer" style="padding:3rem 1.5rem;">
+    <div class="max-w-6xl mx-auto">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1.5rem;">
+        <div>
+          <div style="display:flex;align-items:center;gap:0.7rem;margin-bottom:0.5rem;">
+            <div style="width:32px;height:32px;background:var(--accent);border-radius:8px;display:flex;align-items:center;justify-content:center;">
+              <i class="fas fa-bolt" style="color:var(--bg);font-size:0.85rem;"></i>
+            </div>
+            <span style="font-weight:900;font-size:1rem;">المفرّغ</span>
+          </div>
+          <div style="font-size:0.8rem;color:var(--fg-muted);">
+            هندسة: عبد الغني &middot; مراجعة الكود البرمجي 2026
+          </div>
+        </div>
+        <div style="font-size:0.78rem;color:var(--fg-muted);">
+          بنية نظام المفرّغ &mdash; سيرفر معالجة مصغر على Pixel 2 XL
+        </div>
+      </div>
+    </div>
+  </footer>
+
+</div>
+
+<script>
+// ========== نظام الجسيمات ==========
+const canvas = document.getElementById('particleCanvas');
+const ctx = canvas.getContext('2d');
+let particles = [];
+let mouseX = 0, mouseY = 0;
+
+function resizeCanvas() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+// تتبع الماوس
+document.addEventListener('mousemove', (e) => {
+  mouseX = e.clientX;
+  mouseY = e.clientY;
+});
+
+class Particle {
+  constructor() {
+    this.reset();
+  }
+  reset() {
+    this.x = Math.random() * canvas.width;
+    this.y = Math.random() * canvas.height;
+    this.size = Math.random() * 1.5 + 0.5;
+    this.speedX = (Math.random() - 0.5) * 0.3;
+    this.speedY = (Math.random() - 0.5) * 0.3;
+    this.opacity = Math.random() * 0.4 + 0.1;
+  }
+  update() {
+    this.x += this.speedX;
+    this.y += this.speedY;
+
+    // تفاعل خفيف مع الماوس
+    const dx = mouseX - this.x;
+    const dy = mouseY - this.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist < 150) {
+      const force = (150 - dist) / 150 * 0.01;
+      this.speedX -= dx * force;
+      this.speedY -= dy * force;
+    }
+
+    // حدود
+    if (this.x < 0 || this.x > canvas.width) this.speedX *= -1;
+    if (this.y < 0 || this.y > canvas.height) this.speedY *= -1;
+
+    // احتكاك
+    this.speedX *= 0.999;
+    this.speedY *= 0.999;
+  }
+  draw() {
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, Math.max(0.1, this.size), 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(212, 162, 78, ${this.opacity})`;
+    ctx.fill();
+  }
+}
+
+// إنشاء الجسيمات
+const particleCount = Math.min(80, Math.floor(window.innerWidth / 20));
+for (let i = 0; i < particleCount; i++) {
+  particles.push(new Particle());
+}
+
+function drawConnections() {
+  for (let i = 0; i < particles.length; i++) {
+    for (let j = i + 1; j < particles.length; j++) {
+      const dx = particles[i].x - particles[j].x;
+      const dy = particles[i].y - particles[j].y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < 120) {
+        ctx.beginPath();
+        ctx.moveTo(particles[i].x, particles[i].y);
+        ctx.lineTo(particles[j].x, particles[j].y);
+        ctx.strokeStyle = `rgba(212, 162, 78, ${0.08 * (1 - dist / 120)})`;
+        ctx.lineWidth = 0.5;
+        ctx.stroke();
+      }
+    }
+  }
+}
+
+function animateParticles() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  particles.forEach(p => {
+    p.update();
+    p.draw();
+  });
+  drawConnections();
+  requestAnimationFrame(animateParticles);
+}
+animateParticles();
+
+// ========== شريط التقدم ==========
+const progressBar = document.getElementById('progressBar');
+window.addEventListener('scroll', () => {
+  const scrollTop = document.documentElement.scrollTop;
+  const scrollHeight = document.documentElement.scrollHeight - window.innerHeight;
+  const progress = scrollHeight > 0 ? (scrollTop / scrollHeight) * 100 : 0;
+  progressBar.style.width = progress + '%';
+});
+
+// ========== شريط التنقل ==========
+const navbar = document.getElementById('navbar');
+let lastScroll = 0;
+window.addEventListener('scroll', () => {
+  const currentScroll = window.scrollY;
+  if (currentScroll > 50) {
+    navbar.classList.add('scrolled');
+  } else {
+    navbar.classList.remove('scrolled');
+  }
+  lastScroll = currentScroll;
+});
+
+// ========== قائمة الجوال ==========
+const mobileMenuBtn = document.getElementById('mobileMenuBtn');
+const mobileMenu = document.getElementById('mobileMenu');
+let menuOpen = false;
+
+mobileMenuBtn.addEventListener('click', () => {
+  menuOpen = !menuOpen;
+  mobileMenu.style.display = menuOpen ? 'block' : 'none';
+  mobileMenuBtn.innerHTML = menuOpen ? '<i class="fas fa-xmark"></i>' : '<i class="fas fa-bars"></i>';
+});
+
+function closeMobileMenu() {
+  menuOpen = false;
+  mobileMenu.style.display = 'none';
+  mobileMenuBtn.innerHTML = '<i class="fas fa-bars"></i>';
+}
+
+// ========== أنيميشن الظهور (IntersectionObserver) ==========
+const revealElements = document.querySelectorAll('.reveal');
+const revealObserver = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      entry.target.classList.add('visible');
+    }
+  });
+}, {
+  threshold: 0.1,
+  rootMargin: '0px 0px -50px 0px'
+});
+
+revealElements.forEach(el => revealObserver.observe(el));
+
+// ========== الروابط النشطة في التنقل ==========
+const sections = document.querySelectorAll('section[id]');
+const navLinks = document.querySelectorAll('.nav-link');
+
+window.addEventListener('scroll', () => {
+  let current = '';
+  sections.forEach(section => {
+    const sectionTop = section.offsetTop - 100;
+    if (window.scrollY >= sectionTop) {
+      current = section.getAttribute('id');
+    }
+  });
+
+  navLinks.forEach(link => {
+    link.classList.remove('active');
+    if (link.getAttribute('href') === '#' + current) {
+      link.classList.add('active');
+    }
+  });
+});
+
+// ========== محاكاة البيانات الحية ==========
+const chartData = [42, 67, 55, 83, 71, 95, 0];
+const liveChart = document.getElementById('liveChart');
+
+function buildChart() {
+  liveChart.innerHTML = '';
+  const maxVal = Math.max(...chartData, 1);
+  chartData.forEach((val, i) => {
+    const bar = document.createElement('div');
+    const height = Math.max(4, (val / maxVal) * 100);
+    const isToday = i === chartData.length - 1;
+    bar.style.cssText = `
+      flex: 1;
+      height: ${height}%;
+      background: ${isToday ? 'var(--accent)' : 'var(--border)'};
+      border-radius: 4px 4px 0 0;
+      transition: height 0.5s ease, background 0.3s;
+      cursor: default;
+      position: relative;
+    `;
+    bar.title = val + ' عملية';
+    bar.addEventListener('mouseenter', () => {
+      if (!isToday) bar.style.background = 'var(--accent-glow)';
+    });
+    bar.addEventListener('mouseleave', () => {
+      if (!isToday) bar.style.background = 'var(--border)';
+    });
+    liveChart.appendChild(bar);
+  });
+}
+buildChart();
+
+// تحديث الإحصائيات الحية
+let liveQueueVal = 3;
+let liveFilesVal = 1247;
+let liveSuccessVal = 38;
+let liveFailVal = 2;
+let todayIndex = chartData.length - 1;
+
+function updateLiveStats() {
+  // محاكاة تغيرات واقعية
+  if (Math.random() > 0.6) {
+    liveQueueVal = Math.max(0, liveQueueVal + Math.floor(Math.random() * 3) - 1);
+    document.getElementById('liveQueue').textContent = liveQueueVal;
+  }
+
+  if (Math.random() > 0.8) {
+    liveFilesVal += Math.floor(Math.random() * 2);
+    document.getElementById('liveFiles').textContent = liveFilesVal.toLocaleString('ar-SA');
+  }
+
+  if (Math.random() > 0.5) {
+    liveSuccessVal += 1;
+    chartData[todayIndex] = liveSuccessVal;
+    document.getElementById('liveSuccess').textContent = liveSuccessVal;
+    buildChart();
+  }
+
+  if (Math.random() > 0.95) {
+    liveFailVal += 1;
+    document.getElementById('liveFail').textContent = liveFailVal;
+  }
+}
+
+// تعيين القيم الأولية
+document.getElementById('liveQueue').textContent = liveQueueVal;
+document.getElementById('liveFiles').textContent = liveFilesVal.toLocaleString('ar-SA');
+document.getElementById('liveSuccess').textContent = liveSuccessVal;
+document.getElementById('liveFail').textContent = liveFailVal;
+chartData[todayIndex] = liveSuccessVal;
+buildChart();
+
+// تحديث كل 3 ثوان
+setInterval(updateLiveStats, 3000);
+
+// ========== عداد الهيرو ==========
+function animateCounter(element, target, duration) {
+  const start = 0;
+  const startTime = performance.now();
+
+  function update(currentTime) {
+    const elapsed = currentTime - startTime;
+    const progress = Math.min(elapsed / duration, 1);
+    // easeOutExpo
+    const eased = progress === 1 ? 1 : 1 - Math.pow(2, -10 * progress);
+    const current = Math.round(start + (target - start) * eased);
+    element.textContent = current;
+    if (progress < 1) {
+      requestAnimationFrame(update);
+    }
+  }
+  requestAnimationFrame(update);
+}
+
+// تفعيل العدادات عند ظهور الهيرو
+const heroObserver = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      const statEl = document.getElementById('statLayers');
+      animateCounter(statEl, 3, 1200);
+      heroObserver.disconnect();
+    }
+  });
+}, { threshold: 0.5 });
+
+heroObserver.observe(document.getElementById('hero'));
+
+// ========== استجابة شبكة البنية ==========
+const infraGrid = document.querySelector('#infra .reveal:last-child div[style*="grid-template-columns: repeat"]');
+function handleInfraResize() {
+  if (window.innerWidth < 768) {
+    if (infraGrid) infraGrid.style.gridTemplateColumns = 'repeat(auto-fit, minmax(150px, 1fr))';
+  } else {
+    if (infraGrid) infraGrid.style.gridTemplateColumns = 'repeat(auto-fit, minmax(220px, 1fr))';
+  }
+}
+handleInfraResize();
+window.addEventListener('resize', handleInfraResize);
+</script>
+
+</body>
+</html>
